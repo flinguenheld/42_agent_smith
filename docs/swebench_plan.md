@@ -107,7 +107,7 @@ Output formats:
 ## Steps (one small step each)
 
 - [x] 1. `SWEBenchTaskInput` in `models.py`
-- [ ] 2. `Container`: start, stop, cleanup on signal
+- [x] 2. `Container`: start, stop, cleanup on signal
 - [ ] 3. The 9 tools, one by one, in `tools/swebench/`
 - [ ] 4. `mcp_tools_swebench.py` at the repo root
 - [ ] 5. Make `Agent` task-agnostic (task message, benchmark name, limits)
