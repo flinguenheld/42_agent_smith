@@ -21,24 +21,38 @@ git clone https://github.com/flinguenheld/42_agent_smith
 cd 42_agent_smith
 ```
 
-Create a `.env` file at the root with the API keys of your providers,
-one line per provider (several keys are separated by commas):
-
-```sh
-GEMINI_API_KEY=key1,key2,...
-GROQ_API_KEY=key1
-```
-
-The variable names are listed in `Provider` (`src/agent_smith/data.py`).
-
-> `.env` is in `.gitignore`: never commit your keys.
-
 Check the environment:
 
 ```sh
 uv run python --version            # → Python 3.10
 uv run python -m agent_mbpp --help # → usage of the MBPP agent
 ```
+
+#### API keys
+
+Create a free key on the provider's site (sign in, then *Create API key*;
+copy it at once, it is often shown only once):
+
+| Provider   | Create a key                                   | `.env` variable      | `--provider-url`                                          |
+|------------|------------------------------------------------|----------------------|-----------------------------------------------------------|
+| Gemini     | https://aistudio.google.com/apikey             | `GEMINI_API_KEY`     | `https://generativelanguage.googleapis.com/v1beta/openai` |
+| Groq       | https://console.groq.com/keys                  | `GROQ_API_KEY`       | `https://api.groq.com/openai/v1`                          |
+| OpenRouter | https://openrouter.ai/settings/keys            | `OPENROUTER_API_KEY` | `https://openrouter.ai/api/v1`                            |
+| Mistral    | https://console.mistral.ai/api-keys            | `MISTRAL_API_KEY`    | `https://api.mistral.ai/v1`                               |
+
+Add them to a `.env` file at the root of the repository, one line per
+provider. Several keys for the same provider are separated by commas: when
+one hits its rate limit, the agent switches to the next one.
+
+```sh
+GEMINI_API_KEY=key1,key2,...
+GROQ_API_KEY=key1
+```
+
+All accepted variable names are listed in `Provider`
+(`src/agent_smith/data.py`).
+
+> `.env` is in `.gitignore`: never commit your keys.
 
 #### Make rules
 
