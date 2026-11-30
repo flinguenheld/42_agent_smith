@@ -162,8 +162,11 @@ class LLMClient:
         """Return the text of the first choice of an OpenAI-style answer."""
 
         try:
-            content = data["choices"][0]["message"]["content"]
-        except (KeyError, IndexError, TypeError) as err:
+            message = data["choices"][0]["message"]
+            # no "content" when cut before any text (finish_reason "length",
+            # e.g. a thinking model that spent max_tokens on reasoning)
+            content = message.get("content") or ""
+        except (KeyError, IndexError, TypeError, AttributeError) as err:
             raise LLMClientError(f"Unexpected answer format: {data}") from err
 
         if not isinstance(content, str):
