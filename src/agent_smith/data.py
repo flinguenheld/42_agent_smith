@@ -61,6 +61,11 @@ TIMEOUT_SECONDS = 120.0  # wall-clock, the whole task
 
 # -------------------------------------------------------------- SWE-BENCH ----
 TESTBED = "/testbed"  # the repo's path inside SWE-bench images
+# TESTBED_PATH_ENV and CONTAINER_ENV: see MCP CLIENT below
+EVAL_SCRIPT_ENV = "EVAL_SCRIPT"  # the task's eval_script, for run_tests
+MAX_TOOL_LINES = 100  # list/search results: more would flood the context
+MAX_TOOL_CHARS = 10_000  # command output: keep the end (errors, summary)
+COMMAND_TIMEOUT = 300  # seconds for run_command / run_tests
 
 # ----------------------------------------------------------------- SANDBOX ---
 # Builtins replaced by a stub that raises ForbiddenOperation

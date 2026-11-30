@@ -108,7 +108,7 @@ Output formats:
 
 - [x] 1. `SWEBenchTaskInput` in `models.py`
 - [x] 2. `Container`: start, stop, cleanup on signal
-- [ ] 3. The 9 tools, one by one, in `tools/swebench/`
+- [x] 3. The 9 tools, one by one, in `tools/swebench/`
 - [ ] 4. `mcp_tools_swebench.py` at the repo root
 - [ ] 5. Make `Agent` task-agnostic (task message, benchmark name, limits)
 - [ ] 6. `agent_swebench/__main__.py` and the SWE-bench prompt
