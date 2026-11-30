@@ -48,6 +48,7 @@ API_TIMEOUT = 60.0  # seconds, one HTTP request
 API_RETRY_MAX = 3
 API_RETRY_DELAY = 1.0  # seconds, multiplied by the retry number
 API_RETRY_STATUS = {429, 500, 502, 503, 504}
+API_RATE_LIMIT_STATUS = 429  # this key is at its limit: try the next one
 STOP_SEQUENCES = ["<end_code>", "Observation:"]
 
 # ------------------------------------------------------------------- MBPP ----

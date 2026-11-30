@@ -8,6 +8,7 @@ import httpx
 from httpx import Response
 
 from agent_smith.data import (
+    API_RATE_LIMIT_STATUS,
     API_RETRY_DELAY,
     API_RETRY_MAX,
     API_RETRY_STATUS,
@@ -15,6 +16,7 @@ from agent_smith.data import (
     STOP_SEQUENCES,
 )
 from agent_smith.llm.config import Config
+from agent_smith.llm.keys import KeyRing
 
 
 class LLMClientError(Exception):
@@ -41,6 +43,9 @@ class LLMClient:
 
     def __init__(self, config: Config) -> None:
         self.config = config
+        self.keys = KeyRing(config.keys)  # one per run: keeps its position
+        # enough retries to try every key at least once
+        self.max_retries = max(API_RETRY_MAX, len(config.keys))
 
     # ---------------------------------------------------------------- ASK ----
     def ask(
@@ -92,6 +97,7 @@ class LLMClient:
         """
 
         retries: int = 0
+        keys_tried: int = 1  # keys used in this call, the current one too
         while True:
             delay = API_RETRY_DELAY * (retries + 1)
             try:
@@ -102,13 +108,20 @@ class LLMClient:
                 no_time_left = time.perf_counter() + delay >= end
                 if (
                     status not in API_RETRY_STATUS
-                    or retries == API_RETRY_MAX
+                    or retries == self.max_retries
                     or no_time_left
                 ):
                     raise LLMClientError(
                         f"HTTP {status} after {retries} retries: "
                         f"{err.response.text}"
                     ) from err
+
+                # a fresh key has its own quota: no need to wait
+                rate_limited = status == API_RATE_LIMIT_STATUS
+                if rate_limited and keys_tried < len(self.config.keys):
+                    self.keys.rotate()
+                    keys_tried += 1
+                    delay = 0.0
 
             except httpx.HTTPError as err:
                 raise LLMClientError(f"Request failed: {err}") from err
@@ -126,7 +139,7 @@ class LLMClient:
         # TODO: Check httpx stream to see if it's possible to stop before
         response = httpx.post(
             self.config.chat_url,
-            headers={"Authorization": f"Bearer {self.config.keys[0]}"},
+            headers={"Authorization": f"Bearer {self.keys.current}"},
             json=body,  # converted to JSON automatically
             timeout=min(API_TIMEOUT, timeout),
         )
