@@ -62,6 +62,15 @@ class Display:
         """
         cls._out.print(text, style=None if ok else "red", emoji=False)
 
+    # ------------------------------------------------------------- NOTICE ----
+    @classmethod
+    def notice(cls, message: str, warning: bool = False) -> None:
+        """Print a message for the user on stderr: cyan, or yellow if warning.
+
+        stderr, like Python's own banner: stdout keeps only the results.
+        """
+        cls._err.print(message, style="yellow" if warning else "cyan")
+
     # --------------------------------------------------------------- CODE ----
     @classmethod
     def _syntax(cls, code: str) -> Syntax:

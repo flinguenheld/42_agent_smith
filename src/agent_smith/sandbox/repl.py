@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import sys
+import textwrap
 import codeop
 from collections.abc import Callable
 
@@ -12,6 +14,7 @@ from agent_smith.data import (
     SANDBOX_FILENAME_PREFIX,
 )
 from agent_smith.display import Display
+from agent_smith.sandbox.config import SandboxConfig
 from agent_smith.sandbox.host import Sandbox
 from agent_smith.sandbox.result import ExecResult
 
@@ -19,6 +22,32 @@ Reader = Callable[[str], str]  # like input(): prompt -> line, EOFError at end
 
 _FILENAME = SANDBOX_FILENAME_PREFIX + "repl>"
 _INTERRUPTED = "KeyboardInterrupt: sandbox restarted, variables are lost"
+
+
+def banner(config: SandboxConfig, tool_names: list[str]) -> str:
+    """The text shown at start: version, rules, functions, how to quit."""
+    version = f"{sys.version_info.major}.{sys.version_info.minor}"
+    rows = {
+        "imports": ", ".join(config.authorized_imports),
+        "directories": ", ".join(config.allowed_directories),
+        "limits": f"{config.max_execution_time_seconds} s and "
+        f"{config.max_memory_mb} MB per run",
+        "functions": ", ".join(["final_answer", *tool_names]),
+    }
+    lines = [f"Agent Smith sandbox, Python {version}, restricted."]
+    for name, value in rows.items():
+        lines.append(
+            textwrap.fill(
+                value,
+                width=79,
+                initial_indent=f"   {name:<12} ",
+                subsequent_indent=" " * 15,
+                break_long_words=False,
+                break_on_hyphens=False,
+            )
+        )
+    lines.append("Type exit or press Ctrl+D to quit.")
+    return "\n".join(lines)
 
 
 def is_complete(source: str) -> bool:
