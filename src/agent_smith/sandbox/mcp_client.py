@@ -127,6 +127,10 @@ class MCPConnection:
 
     def __init__(self, params: StdioServerParameters) -> None:
         self._params = params
+        self._new_state()
+
+    def _new_state(self) -> None:
+        """Everything one session needs."""
         self._errlog = cast(TextIO, tempfile.TemporaryFile("w+"))
         # ---- the async machinery ------------------------------
         self._loop = asyncio.new_event_loop()
@@ -266,6 +270,12 @@ class MCPConnection:
             self._loop.close()
         self._errlog.close()
 
+    def _restart(self) -> None:
+        """Close the broken session and open a new one."""
+        self.close()
+        self._new_state()
+        self.open()
+
     # ------------------------------------------------------------------ calls
     def specs(self) -> list[ToolSpec]:
         """The usable tools the server offered at connection time."""
@@ -299,7 +309,16 @@ class MCPConnection:
         """
         if self._session is None:
             raise MCPError("not connected to an MCP server")
-        result = self._wait(self._session.call_tool(name, kwargs))
+        try:
+            result = self._wait(self._session.call_tool(name, kwargs))
+        except MCPError:
+            raise
+        except Exception as exc:
+            self._restart()
+            raise MCPError(
+                f"the MCP server stopped during '{name}' "
+                f"({type(exc).__name__}: {exc}); it was restarted."
+            ) from None
         text = result_text(result)
         if result.isError:
             raise MCPError(text or f"tool '{name}' failed")
@@ -315,8 +334,10 @@ class MCPConnection:
             return future.result(timeout=TOOL_TIMEOUT_SECONDS)
         except FutureTimeout:
             future.cancel()
+            self._restart()
             raise MCPError(
                 f"no answer after {TOOL_TIMEOUT_SECONDS:.0f} s"
+                " the MCP server was restarted"
             ) from None
 
     def _log_tail(self, size: int = 2000) -> str:
