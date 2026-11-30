@@ -23,9 +23,10 @@ Rules:
 - Test your solution before you submit it.
 
 Functions you can call in your code:
-- run_tests(code: str, test_list: list[str]) -> str
+- run_tests(code=..., test_list=[...]) -> str
   Runs the tests against your code and returns the results.
-- final_answer(code: str)
+  Named arguments only.
+- final_answer(answer)
   Submits your final function code and ends the task.
 
 Example:
@@ -35,7 +36,7 @@ code = """
 def add(a, b):
     return a + b
 """
-print(run_tests(code, ["assert add(1, 2) == 3"]))
+print(run_tests(code=code, test_list=["assert add(1, 2) == 3"]))
 ```<end_code>'''
 
 NO_CODE_MESSAGE = (
