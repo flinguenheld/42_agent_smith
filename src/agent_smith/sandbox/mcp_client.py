@@ -55,7 +55,16 @@ from typing import Any, Coroutine, TextIO, TypeVar, cast
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import get_default_environment, stdio_client
 from mcp.client.streamable_http import streamable_http_client
-from mcp.types import CallToolResult
+from mcp.shared.exceptions import McpError
+from mcp.types import (
+    CONNECTION_CLOSED,
+    CallToolResult,
+    GetPromptResult,
+    ListPromptsResult,
+    ListResourcesResult,
+    ReadResourceResult,
+)
+from pydantic import AnyUrl, ValidationError
 
 from agent_smith.data import (
     CONTAINER_ENV,
@@ -74,7 +83,13 @@ StreamOpener = Callable[[TextIO], AbstractAsyncContextManager[Streams]]
 
 T = TypeVar("T")  # Simply a placeholder for what the coroutine returns
 
-_RESERVED_NAMES = frozenset(dir(builtins)) | {"final_answer"}
+HELPER_NAMES = (
+    "list_resources",
+    "read_resources",
+    "list_prompts",
+    "get_prompt",
+)
+_RESERVED_NAMES = frozenset(dir(builtins)) | {"final_answer", *HELPER_NAMES}
 
 
 class MCPError(Exception):
@@ -130,6 +145,49 @@ def root_cause(exc: BaseException) -> str:
     return f"{type(exc).__name__}: {exc}"
 
 
+def resources_text(result: ListResourcesResult) -> str:
+    """One line per resource: uri, name and description."""
+    lines = [
+        f"{res.uri}  {res.name}: {res.description or ''}".rstrip(": ")
+        for res in result.resources
+    ]
+    return "\n".join(lines) or "(no resources)"
+
+
+def contents_text(result: ReadResourceResult) -> str:
+    """A resource's text; a short note for binary parts."""
+    parts = []
+    for part in result.contents:
+        text = getattr(part, "text", None)
+        if text is None:
+            size = len(getattr(part, "blob", ""))
+            text = f"[binary content, {part.mimeType}, {size} base64 chars]"
+        parts.append(text)
+    return "\n".join(parts)
+
+
+def prompts_text(result: ListPromptsResult) -> str:
+    """One line per prompt: name(arguments, optional ones with ?)."""
+    lines = []
+    for prompt in result.prompts:
+        args = ", ".join(
+            arg.name + ("" if arg.required else "?")
+            for arg in prompt.arguments or []
+        )
+        line = f"{prompt.name}({args})  {prompt.description or ''}"
+        lines.append(line.rstrip())
+    return "\n".join(lines) or "(no prompts)"
+
+
+def messages_text(result: GetPromptResult) -> str:
+    """A filled-in prompt: one "role: text" block per message."""
+    blocks = []
+    for message in result.messages:
+        text = getattr(message.content, "text", None)
+        blocks.append(f"{message.role}: {text or f'[{message.content.type}]'}")
+    return "\n\n".join(blocks)
+
+
 def result_text(result: CallToolResult) -> str:
     """The text of a tool result; a short note for non-text blocks.
 
@@ -164,6 +222,8 @@ class MCPConnection:
         self._main: Future[None] | None = None
         self._specs: list[ToolSpec] = []
         self._skipped: list[str] = []
+        self._has_resources = False
+        self._has_prompts = False
 
     @classmethod
     def stdio(
@@ -250,7 +310,9 @@ class MCPConnection:
                 #   tasks that reads every message the (actual) server sends.
                 async with ClientSession(read, write) as session:
                     # Each await frees the loop to focus/work elsewhere
-                    await session.initialize()
+                    init = await session.initialize()
+                    self._has_resources = bool(init.capabilities.resources)
+                    self._has_prompts = bool(init.capabilities.prompts)
                     self._keep_usable(await self._list_tools(session))
                     self._session = session
                     self._stop = asyncio.Event()
@@ -335,7 +397,19 @@ class MCPConnection:
         Each function forwards its keyword arguments to the server; the
         host calls it when the worker sends a ToolCall.
         """
-        return {spec.name: self._handler(spec.name) for spec in self._specs}
+        tools = {spec.name: self._handler(spec.name) for spec in self._specs}
+        return {**tools, **self._helpers()}
+
+    def _helpers(self) -> dict[str, ToolHandler]:
+        """The resource and prompt helpers the server's capabilites allow."""
+        helpers: dict[str, ToolHandler] = {}
+        if self._has_resources:
+            helpers["list_resources"] = self.list_resources
+            helpers["read_resource"] = self.read_resource
+        if self._has_prompts:
+            helpers["list_prompts"] = self.list_prompts
+            helpers["get_prompt"] = self.get_prompt
+        return helpers
 
     def _handler(self, name: str) -> ToolHandler:
         """A function that calls the tool `name` (one per tool)."""
@@ -347,28 +421,79 @@ class MCPConnection:
         return handler
 
     def call(self, name: str, kwargs: dict[str, Any]) -> str:
-        """tools/call: the tool's next result. MCPError if it failed.
+        """tools/call: the tool's text result. MCPError if it failed.
 
         Called from the main thread, like a normal function.
         """
-        if self._session is None:
-            self._restart()
-        session = self._session
-        assert session is not None
-        try:
-            result = self._wait(session.call_tool(name, kwargs))
-        except MCPError:
-            raise
-        except Exception as exc:
-            self._restart()
-            raise MCPError(
-                f"the MCP server stopped during '{name}' "
-                f"({type(exc).__name__}: {exc}); it was restarted."
-            ) from None
+        result = self._request(
+            lambda session: session.call_tool(name, kwargs), f"'{name}'"
+        )
         text = result_text(result)
-        if result.isError:
+        if result.isError:  # unknown tool, bad arguments, tool raised...
             raise MCPError(text or f"tool '{name}' failed")
         return text
+
+    def list_resources(self) -> str:
+        """The resources the server offers: one "uri  name: text" per line."""
+        return resources_text(
+            self._request(lambda s: s.list_resources(), "list_resources")
+        )
+
+    def read_resource(self, uri: str) -> str:
+        """The content of one resource, by its uri."""
+        try:
+            url = AnyUrl(uri)  # the SDK wants a parsed URL, not a str
+        except ValidationError:
+            raise MCPError(f"read_resource: invalid uri {uri!r}") from None
+        return contents_text(
+            self._request(lambda s: s.read_resource(url), "read_resource")
+        )
+
+    def list_prompts(self) -> str:
+        """The prompts the server offers: one "name(args)  text" per line."""
+        return prompts_text(
+            self._request(lambda s: s.list_prompts(), "list_prompts")
+        )
+
+    def get_prompt(self, name: str, **arguments: str) -> str:
+        """A prompt filled in with its arguments, as text."""
+        return messages_text(
+            self._request(
+                lambda s: s.get_prompt(name, arguments), "get_prompt"
+            )
+        )
+
+    def _request(
+        self,
+        make: Callable[[ClientSession], Coroutine[Any, Any, T]],
+        what: str,
+    ) -> T:
+        """Send one request to the server, with the error rules of step 4.
+
+        make(session) builds the request's coroutine: built here, with the
+        current session, in case a restart has replaced it.
+        """
+        if self._session is None:  # an earlier restart failed: try again
+            self._restart()  # MCPError if the server is still unreachable
+        session = self._session
+        assert session is not None  # open() set it, or raised MCPError
+        try:
+            return self._wait(make(session))
+        except MCPError:  # timeout: _wait already restarted the server
+            raise
+        except McpError as exc:
+            if exc.error.code != CONNECTION_CLOSED:
+                # The server is alive and answered with an error (unknown
+                # resource or prompt, missing argument): no restart.
+                raise MCPError(f"{what}: {exc.error.message}") from None
+            broken: Exception = exc
+        except Exception as exc:  # ClosedResourceError...: connection gone
+            broken = exc
+        self._restart()
+        raise MCPError(
+            f"the MCP server stopped during {what} "
+            f"({type(broken).__name__}: {broken}); it was restarted"
+        )
 
     def _wait(self, coroutine: Coroutine[Any, Any, T]) -> T:
         """Run coroutine on the session's loop; wait TOOL_TIMEOUT_SECONDS.
