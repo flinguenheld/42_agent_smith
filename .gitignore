@@ -221,3 +221,7 @@ __marimo__/
 
 # -
 mbpp_test/solution.json
+help.*
+exams/
+evaluations/
+moulinette/
