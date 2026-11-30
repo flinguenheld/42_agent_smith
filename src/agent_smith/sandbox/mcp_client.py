@@ -43,6 +43,7 @@ import keyword
 import os
 import shlex
 import tempfile
+import inspect
 import threading
 from collections.abc import AsyncIterator, Callable
 from concurrent.futures import Future
@@ -132,6 +133,22 @@ def name_problem(name: str) -> str | None:
     if name in _RESERVED_NAMES:
         return "would hide a builtin or final_answer"
     return None
+
+
+def signature_of(spec: ToolSpec) -> inspect.Signature:
+    """A Python signature for a tool, from its schema's parameters.
+
+    Stops at the first name Python can't use (a keyword, "max-depth"):
+    from there on, the parameters can only be given by keyword.
+    """
+    params = []
+    for name in spec.parameters:
+        if not name.isidentifier() or keyword.iskeyword(name):
+            break
+        params.append(
+            inspect.Parameter(name, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+        )
+    return inspect.Signature(params)
 
 
 def root_cause(exc: BaseException) -> str:
@@ -397,7 +414,7 @@ class MCPConnection:
         Each function forwards its keyword arguments to the server; the
         host calls it when the worker sends a ToolCall.
         """
-        tools = {spec.name: self._handler(spec.name) for spec in self._specs}
+        tools = {spec.name: self._handler(spec) for spec in self._specs}
         return {**tools, **self._helpers()}
 
     def _helpers(self) -> dict[str, ToolHandler]:
@@ -411,13 +428,16 @@ class MCPConnection:
             helpers["get_prompt"] = self.get_prompt
         return helpers
 
-    def _handler(self, name: str) -> ToolHandler:
+    def _handler(self, spec: ToolSpec) -> ToolHandler:
         """A function that calls the tool `name` (one per tool)."""
+
+        name = spec.name
 
         def handler(**kwargs: Any) -> str:
             return self.call(name, kwargs)
 
         handler.__name__ = name
+        setattr(handler, "__signature__", signature_of(spec))
         return handler
 
     def call(self, name: str, kwargs: dict[str, Any]) -> str:

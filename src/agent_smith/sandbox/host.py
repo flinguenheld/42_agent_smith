@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import inspect
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from types import TracebackType
@@ -29,6 +30,24 @@ _BOOTSTRAP = (
     "from agent_smith.sandbox.worker import main; "
     "main(int(sys.argv[2]))"
 )
+
+_BY_POSITION = (
+    inspect.Parameter.POSITIONAL_ONLY,
+    inspect.Parameter.POSITIONAL_OR_KEYWORD,
+)
+
+
+def positional_parameters(tool: ToolHandler) -> list[str]:
+    """The names a tool accepts by position, in order, from its signature.
+
+    read_file(filepath, start_line=1) -> ["filepath", "start_line"]:
+    get_prompt(name, **arguments) -> ["name"]; handler(**kw) -> [].
+    """
+    try:
+        parameters = inspect.signature(tool).parameters.values()
+    except (TypeError, ValueError):
+        return []
+    return [p.name for p in parameters if p.kind in _BY_POSITION]
 
 
 class _Deadline(Exception):
@@ -83,7 +102,7 @@ class _OutputBuffer:
             self.head += data[:take]
             data = data[take:]
         if data:
-            self.tail = (self.tail + data)[-self.half:]
+            self.tail = (self.tail + data)[-self.half :]
 
     def text(self) -> tuple[str, bool]:
         kept = len(self.head) + len(self.tail)
@@ -156,7 +175,11 @@ class Sandbox:
         self._reader = _LineReader(self._proc.stdout.fileno())
         self._send(
             p.Init(
-                config=self.config.model_dump(), tool_names=sorted(self.tools)
+                config=self.config.model_dump(),
+                tools={
+                    name: positional_parameters(tool)
+                    for name, tool in sorted(self.tools.items())
+                },
             )
         )
         try:

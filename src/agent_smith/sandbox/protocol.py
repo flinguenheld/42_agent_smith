@@ -36,7 +36,7 @@ class _Msg(BaseModel):
 class Init(_Msg):
     type: Literal["init"] = "init"
     config: dict[str, Any]  # SandboxConfig.model_dump()
-    tool_names: list[str] = []
+    tools: dict[str, list[str]] = {}  # name -> parameters by position
 
 
 class Exec(_Msg):

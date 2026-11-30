@@ -114,15 +114,34 @@ class ToolError(Exception):
     """A tool failed on the host side; the message comes from the host."""
 
 
-def _make_tool(chan: _Channel, name: str, ids: Iterator[int]) -> Any:
+def _bind(
+    name: str, params: list[str], args: tuple[Any, ...], kwargs: dict[str, Any]
+) -> dict[str, Any]:
+    """Turn positional arguments into keywords, as a Python call would."""
+    if len(args) > len(params):
+        if not params:
+            raise TypeError(
+                f"{name}() takes no positional arguments; "
+                f"use keywords, e.g. {name}(arg=value)"
+            )
+        raise TypeError(
+            f"{name}() takes at most {len(params)} positional "
+            f"argument(s) ({', '.join(params)}), {len(args)} given"
+        )
+    by_position = dict(zip(params, args))
+    for key in by_position:
+        if key in kwargs:
+            raise TypeError(f"{name}() got multiple values for '{key}'")
+    return {**by_position, **kwargs}
+
+
+def _make_tool(
+    chan: _Channel, name: str, params: list[str], ids: Iterator[int]
+) -> Any:
     """Stub for a host-side tool: sends ToolCall, waits for ToolResult."""
 
     def tool(*args: Any, **kwargs: Any) -> str:
-        if args:
-            raise TypeError(
-                f"{name}() takes keyword arguments only, "
-                f"e.g. {name}(arg=value)"
-            )
+        kwargs = _bind(name, params, args, kwargs)
         try:
             json.dumps(kwargs)
         except (TypeError, ValueError) as exc:
@@ -143,7 +162,7 @@ def _make_tool(chan: _Channel, name: str, ids: Iterator[int]) -> Any:
 
 
 def _build_namespace(
-    chan: _Channel, policy: Policy, tool_names: list[str]
+    chan: _Channel, policy: Policy, tools: dict[str, list[str]]
 ) -> dict[str, Any]:
     def final_answer(answer: Any) -> None:
         """Submit the final answer and end the task."""
@@ -155,8 +174,8 @@ def _build_namespace(
         "final_answer": final_answer,
     }
     ids = itertools.count(1)
-    for name in tool_names:
-        ns[name] = _make_tool(chan, name, ids)
+    for name, params in tools.items():
+        ns[name] = _make_tool(chan, name, params, ids)
     return ns
 
 
@@ -260,7 +279,7 @@ def main(parent_pid: int) -> None:
         os._exit(2)
     cfg = SandboxConfig(**init.config)
     policy: Policy = SandboxPolicy(cfg)
-    ns = _build_namespace(chan, policy, init.tool_names)
+    ns = _build_namespace(chan, policy, init.tools)
     out = _StreamToParent(chan, "stdout")
     err = _StreamToParent(chan, "stderr")
     _die_with_parent(parent_pid)
