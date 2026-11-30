@@ -1,0 +1,326 @@
+"""MCP client of the sandbox: one live session with one MCP server.
+
+    with MCPConnection.stdio("python mcp_tools_mbpp.py") as mcp:
+        mcp.specs()                     # the tools, discovered
+        mcp.call("run_tests", {...})    # one tool call -> text
+
+Why there is a thread and an event loop in here
+----------------------------------------------
+The `mcp` library is asinc: its functions are coroutines (`async def`),
+and a coroutine only runs inside an asyncio *event loop*. The rest of the
+sandbox (host, REPL, agent) is ordinary blocking code: it calls a function
+and waits for the result.
+
+The session with the server must stay open for the whole run (start the
+(MCP client) server, handshake and list the tools only once). So the event
+loop must keep running for the whole run too. If the main thread ran it, the
+main thread could do nothing else. Hence:
+
+    main thread (sandbox, REPL, agent)      background thread
+    ──────────────────────────────────      ─────────────────────────────
+    open()  ── run_coroutine_threadsafe ──► loop.run_forever()
+            ◄── _ready future ────────────    _run(): start server,
+                                               handshake, list tools,
+                                               then sleep until close()
+    call()  ── run_coroutine_threadsafe ──►   session.call_tool(...)
+            ◄── concurrent Future ─────────   (runs between _run's naps)
+    close() ── call_soon_threadsafe ──────►   _stop.set(): _run wakes,
+                                               closes session + server
+
+Rule followed everywhere below: asynxcio objects (the loop, Event, Task,
+session) are only touched from the loop's thread. The main thread talks
+to the loop through exactly two doors, both thread-safe:
+    - run_coroutine_threadsafe(coro, loop): run a coroutine there, get
+        concurrent.futures.Future to wait on for its result;
+    - loop.call_soon_threadsafe(fn): run a plain function there, no result.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import builtins
+import keyword
+import os
+import shlex
+import tempfile
+import threading
+from concurrent.futures import Future
+from concurrent.futures import TimeoutError as FutureTimeout
+from dataclasses import dataclass
+from types import TracebackType
+from typing import Any, Coroutine, TextIO, TypeVar, cast
+
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import get_default_environment, stdio_client
+from mcp.types import CallToolResult
+
+from agent_smith.data import (
+    CONTAINER_ENV,
+    MCP_STARTUP_TIMEOUT,
+    TESTBED_PATH_ENV,
+    TOOL_TIMEOUT_SECONDS,
+)
+from agent_smith.sandbox.host import ToolHandler
+
+T = TypeVar("T")  # Simply a placeholder for what the coroutine returns
+
+_RESERVED_NAMES = frozenset(dir(builtins)) | {"final_answer"}
+
+
+class MCPError(Exception):
+    """The server could not be reached, or a tool call failed."""
+
+
+@dataclass(frozen=True)
+class ToolSpec:
+    """One tool, as the server describes it (tools/list)."""
+
+    name: str
+    description: str
+    parameters: list[str]  # in order: for positional calls, later
+    schema: dict[str, Any]  # JSON Schema: types, required... (manual)
+
+
+def server_env(extra: dict[str, str] | None = None) -> dict[str, str]:
+    """Environment of a stdio server.
+
+    The SDK only passes HOME, PATH, SHELL, and TERM by default: forward
+    the variables our tools need, plus `extra`.
+    """
+    env = get_default_environment()
+    for name in (TESTBED_PATH_ENV, CONTAINER_ENV):
+        if name in os.environ:
+            env[name] = os.environ[name]
+    env.update(extra or {})
+    return env
+
+
+def name_problem(name: str) -> str | None:
+    """Why a tool name can't become a sandbox function; None if it can.
+
+    An unknown server may name a tool anything: "read-file", "open"...
+    """
+    if not name.isidentifier() or keyword.iskeyword(name):
+        return "not a valid Python name"
+    if name.startswith("__") and name.endswith("__"):
+        return "dunder names are reserved"
+    if name in _RESERVED_NAMES:
+        return "would hide a builtin or final_answer"
+    return None
+
+
+def result_text(result: CallToolResult) -> str:
+    """The text of a tool result; a short note for non-text blocks.
+
+    MCP results are a list of blocks (text, image, resource...): an
+    unknown server may send anything, so never crash on a block type.
+    """
+    parts = []
+    for block in result.content:
+        text = getattr(block, "text", None)
+        parts.append(text if text is not None else f"[{block.type} content]")
+    return "\n".join(parts)
+
+
+class MCPConnection:
+    """A live session with one MCP server (stdio only, for now)."""
+
+    def __init__(self, params: StdioServerParameters) -> None:
+        self._params = params
+        self._errlog = cast(TextIO, tempfile.TemporaryFile("w+"))
+        # ---- the async machinery ------------------------------
+        self._loop = asyncio.new_event_loop()
+        self._thread = threading.Thread(
+            target=self._loop.run_forever, daemon=True
+        )
+        self._ready: Future[None] = Future()
+        self._session: ClientSession | None = None
+        self._stop: asyncio.Event | None = None
+        self._main: Future[None] | None = None
+        self._specs: list[ToolSpec] = []
+        self._skipped: list[str] = []
+
+    @classmethod
+    def stdio(
+        cls, command: str, env: dict[str, str] | None = None
+    ) -> MCPConnection:
+        """--mcp-stdio "python mcp_tools_mbpp.py": we start the server."""
+        program, *args = shlex.split(command)
+        return cls(
+            StdioServerParameters(
+                command=program, args=args, env=server_env(env)
+            )
+        )
+
+    # ------------------------------------------------------------ lifecycle
+
+    def __enter__(self) -> MCPConnection:
+        self.open()
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        self.close()
+
+    def open(self) -> None:
+        """Start the server, handshake, list its tools. MCPError if not."""
+        # 1. Start the loop in background thread.
+        #      Loop sits in waiting_forever() waiting for work.
+        self._thread.start()
+        # 2. Hand it the long-lived coroutine _run().
+        self._main = asyncio.run_coroutine_threadsafe(self._run(), self._loop)
+        # 3. Block main thread until _run() says "ready" or fails/times out.
+        try:
+            self._ready.result(timeout=MCP_STARTUP_TIMEOUT)
+        except FutureTimeout:
+            self.close()
+            raise MCPError("the MCP server did not answer in time") from None
+        except Exception as exc:
+            log = self._log_tail()
+            self.close()
+            raise MCPError(
+                f"could not start the MCP server: {exc}"
+                + (f"\n{log}" if log else "")
+            ) from exc
+
+    async def _run(self) -> None:
+        """Open, discover, wait for close(), then leave; in one task.
+
+        Runs on the loop's thread, for the whole session.
+        """
+        try:
+            # Starts the (MCP client) server process
+            async with stdio_client(self._params, errlog=self._errlog) as (
+                read,
+                write,
+            ):
+                # The MCP session over i/o streams. Inside, it runs its own
+                #   tasks that reads every message the (actual) server sends.
+                async with ClientSession(read, write) as session:
+                    # Each await frees the loop to focus/work elsewhere
+                    await session.initialize()
+                    self._keep_usable(await self._list_tools(session))
+                    self._session = session
+                    self._stop = asyncio.Event()
+                    # Wake open()
+                    self._ready.set_result(None)
+                    # Sleep until close(), allow loop to work on calls.
+                    await self._stop.wait()
+        except BaseException as exc:
+            # A failure before "ready": hand it to open(), still waiting.
+            if not self._ready.done():
+                self._ready.set_exception(exc)
+            raise
+
+    @staticmethod
+    async def _list_tools(session: ClientSession) -> list[ToolSpec]:
+        """tools/list -> one ToolSpec per tool."""
+        listed = await session.list_tools()
+        return [
+            ToolSpec(
+                name=tool.name,
+                description=tool.description or "",
+                # JSON Schema keeps param decla in order
+                parameters=list(tool.inputSchema.get("properties", {})),
+                schema=tool.inputSchema,
+            )
+            for tool in listed.tools
+        ]
+
+    def _keep_usable(self, specs: list[ToolSpec]) -> None:
+        """Keep the tools whose name works in Python; note the others."""
+        for spec in specs:
+            problem = name_problem(spec.name)
+            if problem:
+                self._skipped.append(f"{spec.name}: {problem}")
+            else:
+                self._specs.append(spec)
+
+    def close(self) -> None:
+        """End the session; the server sees EOF and exits. Idempotent.
+
+        Order matters: finish _run() first so `async with` blocks clean up,
+        then stop the loop, then close it.
+        """
+        # 1. Wake _run(). Event.set() needs to run from loop's thread.
+        if self._stop is not None:
+            self._loop.call_soon_threadsafe(self._stop.set)
+        # 2. Wait until _run() has really finished.
+        if self._main is not None:
+            try:
+                self._main.result(timeout=MCP_STARTUP_TIMEOUT)
+            except Exception:
+                pass
+            self._main = None
+        # 3. Stop run_forever(), so the thread's function returns,
+        #       then wait for the thread.
+        if self._thread.is_alive():
+            self._loop.call_soon_threadsafe(self._loop.stop)
+            self._thread.join()
+        # 4. Free the loop's ressources
+        if not self._loop.is_closed():
+            self._loop.close()
+        self._errlog.close()
+
+    # ------------------------------------------------------------------ calls
+    def specs(self) -> list[ToolSpec]:
+        """The usable tools the server offered at connection time."""
+        return list(self._specs)
+
+    def skipped(self) -> list[str]:
+        """Tools left out, as "name: reason" (the caller warns the user)."""
+        return list(self._skipped)
+
+    def handlers(self) -> dict[str, ToolHandler]:
+        """{name: function} for Sandbox(config, tools): one per tool.
+
+        Each function forwards its keyword arguments to the server; the
+        host calls it when the worker sends a ToolCall.
+        """
+        return {spec.name: self._handler(spec.name) for spec in self._specs}
+
+    def _handler(self, name: str) -> ToolHandler:
+        """A function that calls the tool `name` (one per tool)."""
+
+        def handler(**kwargs: Any) -> str:
+            return self.call(name, kwargs)
+
+        handler.__name__ = name
+        return handler
+
+    def call(self, name: str, kwargs: dict[str, Any]) -> str:
+        """tools/call: the tool's next result. MCPError if it failed.
+
+        Called from the main thread, like a normal function.
+        """
+        if self._session is None:
+            raise MCPError("not connected to an MCP server")
+        result = self._wait(self._session.call_tool(name, kwargs))
+        text = result_text(result)
+        if result.isError:
+            raise MCPError(text or f"tool '{name}' failed")
+        return text
+
+    def _wait(self, coroutine: Coroutine[Any, Any, T]) -> T:
+        """Run coroutine on the session's loop; wait TOOL_TIMEOUT_SECONDS.
+
+        The bridge between the two worlds, used for every call.
+        """
+        future = asyncio.run_coroutine_threadsafe(coroutine, self._loop)
+        try:
+            return future.result(timeout=TOOL_TIMEOUT_SECONDS)
+        except FutureTimeout:
+            future.cancel()
+            raise MCPError(
+                f"no answer after {TOOL_TIMEOUT_SECONDS:.0f} s"
+            ) from None
+
+    def _log_tail(self, size: int = 2000) -> str:
+        """End of what the server wrote on its stderr (to explain errors)."""
+        self._errlog.flush()
+        self._errlog.seek(0)
+        return self._errlog.read()[-size:].strip()
