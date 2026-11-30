@@ -10,7 +10,7 @@ from agent_smith.data import DebugLevel
 from agent_smith.display import Display
 
 
-class _Parser(argparse.ArgumentParser):
+class Parser(argparse.ArgumentParser):
     """Make the error beautiful again."""
 
     def error(self, message: str) -> NoReturn:
@@ -53,7 +53,7 @@ class CliArgs:
     def _build_parser(prog: str) -> argparse.ArgumentParser:
         """Return the parser for all the options."""
 
-        parser = _Parser(prog=prog)
+        parser = Parser(prog=prog)
         parser.add_argument(
             "--task-file",
             type=Path,
