@@ -16,7 +16,7 @@ from agent_smith.cli import Parser
 from agent_smith.display import Display
 from agent_smith.sandbox.config import SandboxConfig, SandboxConfigError
 from agent_smith.sandbox.host import Sandbox
-from agent_smith.sandbox.repl import run_repl
+from agent_smith.sandbox.repl import banner, run_repl
 
 
 def _parse(argv: list[str] | None) -> argparse.Namespace:
@@ -37,8 +37,19 @@ def _parse(argv: list[str] | None) -> argparse.Namespace:
 def _load_config(path: Path | None) -> SandboxConfig:
     """The config from the JSON file, or the defaults without one."""
     if path is None:
-        return SandboxConfig
+        return SandboxConfig()
     return SandboxConfig.from_json_file(path)
+
+
+def _warn_missing_directories(config: SandboxConfig) -> None:
+    """Warn about allowed directories that don't exist on this machine."""
+    for directory in config.allowed_directories:
+        if not Path(directory).is_dir():
+            Display.notice(
+                f"warning: '{directory}' does not exist, "
+                "file access there will fail",
+                warning=True,
+            )
 
 
 def _exit_on_sigterm(signum: int, frame: FrameType | None) -> None:
@@ -49,7 +60,7 @@ def _exit_on_sigterm(signum: int, frame: FrameType | None) -> None:
 def _enable_line_editing() -> None:
     """Arrow keys and history for input(), where readline exists."""
     try:
-        import readline
+        import readline  # noqa: F401 (importing it is enought)
     except ImportError:
         pass  # not on this system, plain input() still works
 
@@ -65,4 +76,6 @@ def main(argv: list[str] | None = None) -> int:
     signal.signal(signal.SIGTERM, _exit_on_sigterm)
     _enable_line_editing()
     with Sandbox(config) as sbx:
+        Display.notice(banner(config, sorted(sbx.tools)))
+        _warn_missing_directories(config)
         return run_repl(sbx)
