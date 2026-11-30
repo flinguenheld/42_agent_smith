@@ -22,6 +22,9 @@ run_gemini:
 		--debug on
 		# --debug full
 
+bench: # settings at the top of scripts/bench.sh
+	./scripts/bench.sh
+
 nvim:
 	uv run nvim .
 
@@ -39,4 +42,4 @@ lint:
 test:
 	uv run pytest -v
 
-.PHONY: install install_goinfre run_gemini nvim clean fclean lint test
+.PHONY: install install_goinfre run_gemini bench nvim clean fclean lint test
