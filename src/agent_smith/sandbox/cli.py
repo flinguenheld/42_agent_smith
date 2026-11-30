@@ -40,7 +40,8 @@ def _parse(argv: list[str] | None) -> argparse.Namespace:
     server.add_argument(
         "--mcp-server",
         metavar="URL",
-        help="connect to a running MCP server (not implemented yet)",
+        help="connect to a running MCP server, e.g. "
+        '"http://127.0.0.1:8000/mcp"',
     )
     args = parser.parse_args(argv)
     if args.config is not None and not args.config.is_file():
@@ -72,7 +73,7 @@ def _connect(
     if args.mcp_stdio:
         return MCPConnection.stdio(args.mcp_stdio)
     if args.mcp_server:
-        raise MCPError("--mcp-server is not available yet")
+        return MCPConnection.http(args.mcp_server)
     return contextlib.nullcontext()
 
 

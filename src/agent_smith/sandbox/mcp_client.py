@@ -44,14 +44,17 @@ import os
 import shlex
 import tempfile
 import threading
+from collections.abc import AsyncIterator, Callable
 from concurrent.futures import Future
 from concurrent.futures import TimeoutError as FutureTimeout
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass
 from types import TracebackType
 from typing import Any, Coroutine, TextIO, TypeVar, cast
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import get_default_environment, stdio_client
+from mcp.client.streamable_http import streamable_http_client
 from mcp.types import CallToolResult
 
 from agent_smith.data import (
@@ -61,6 +64,13 @@ from agent_smith.data import (
     TOOL_TIMEOUT_SECONDS,
 )
 from agent_smith.sandbox.host import ToolHandler
+
+# What ClientSession needs: a stream to read the server's messages from,
+# and one to write ours to. Both transports give such a pair.
+Streams = tuple[Any, Any]
+# A transport: given the file for the server's logs, an `async with` that
+# opens the pair of streams (and closes it, with the server if ours).
+StreamOpener = Callable[[TextIO], AbstractAsyncContextManager[Streams]]
 
 T = TypeVar("T")  # Simply a placeholder for what the coroutine returns
 
@@ -109,6 +119,17 @@ def name_problem(name: str) -> str | None:
     return None
 
 
+def root_cause(exc: BaseException) -> str:
+    """The real error inside the SDK's exception groups, as "Type: text".
+
+    anyio wraps errors in groups ("unhandled errors in a TaskGroup"):
+    follow .exceptions down to the first error that's not a group.
+    """
+    while getattr(exc, "exceptions", None):
+        exc = exc.exceptions[0]  # type: ignore[attr-defined]
+    return f"{type(exc).__name__}: {exc}"
+
+
 def result_text(result: CallToolResult) -> str:
     """The text of a tool result; a short note for non-text blocks.
 
@@ -123,10 +144,10 @@ def result_text(result: CallToolResult) -> str:
 
 
 class MCPConnection:
-    """A live session with one MCP server (stdio only, for now)."""
+    """A live session with one MCP server over stdio or streamable HTTP."""
 
-    def __init__(self, params: StdioServerParameters) -> None:
-        self._params = params
+    def __init__(self, open_streams: StreamOpener) -> None:
+        self._open_streams = open_streams  # the transport: see stdio(), http()
         self._new_state()
 
     def _new_state(self) -> None:
@@ -148,13 +169,36 @@ class MCPConnection:
     def stdio(
         cls, command: str, env: dict[str, str] | None = None
     ) -> MCPConnection:
-        """--mcp-stdio "python mcp_tools_mbpp.py": we start the server."""
+        """--mcp-stdio "python mcp_tools_mbpp.py": we start the server.
+
+        Our process, our pipes: the server stops when the session ends.
+        """
         program, *args = shlex.split(command)
-        return cls(
-            StdioServerParameters(
-                command=program, args=args, env=server_env(env)
-            )
+        params = StdioServerParameters(
+            command=program, args=args, env=server_env(env)
         )
+
+        def open_streams(
+            errlog: TextIO,
+        ) -> AbstractAsyncContextManager[Streams]:
+            return stdio_client(params, errlog=errlog)
+
+        return cls(open_streams)
+
+    @classmethod
+    def http(cls, url: str) -> MCPConnection:
+        """--mcp-server http://127.0.0.1:8000/mcp: someone else's server
+
+        We only open a session: the server keeps running after close().
+        """
+
+        @asynccontextmanager
+        async def open_streams(errlog: TextIO) -> AsyncIterator[Streams]:
+            # The HTTP client also yields a session-id getter: not needed.
+            async with streamable_http_client(url) as (read, write, _):
+                yield read, write
+
+        return cls(open_streams)
 
     # ------------------------------------------------------------ lifecycle
 
@@ -187,7 +231,7 @@ class MCPConnection:
             log = self._log_tail()
             self.close()
             raise MCPError(
-                f"could not start the MCP server: {exc}"
+                f"could not start the MCP server: {root_cause(exc)}"
                 + (f"\n{log}" if log else "")
             ) from exc
 
@@ -198,7 +242,7 @@ class MCPConnection:
         """
         try:
             # Starts the (MCP client) server process
-            async with stdio_client(self._params, errlog=self._errlog) as (
+            async with self._open_streams(self._errlog) as (
                 read,
                 write,
             ):
@@ -308,9 +352,11 @@ class MCPConnection:
         Called from the main thread, like a normal function.
         """
         if self._session is None:
-            raise MCPError("not connected to an MCP server")
+            self._restart()
+        session = self._session
+        assert session is not None
         try:
-            result = self._wait(self._session.call_tool(name, kwargs))
+            result = self._wait(session.call_tool(name, kwargs))
         except MCPError:
             raise
         except Exception as exc:
@@ -336,7 +382,7 @@ class MCPConnection:
             future.cancel()
             self._restart()
             raise MCPError(
-                f"no answer after {TOOL_TIMEOUT_SECONDS:.0f} s"
+                f"no answer after {TOOL_TIMEOUT_SECONDS:.0f} s;"
                 " the MCP server was restarted"
             ) from None
 
