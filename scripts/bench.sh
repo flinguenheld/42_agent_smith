@@ -13,25 +13,17 @@ AGENT=${AGENT:-agent_mbpp}          # agent_swebench later
 declare -A URLS=(
 	[GROQ]=https://api.groq.com/openai/v1
 	[GEMINI]=https://generativelanguage.googleapis.com/v1beta/openai
+	[OPENROUTER]=https://openrouter.ai/api/v1
 )
 
 # One line per model: PROVIDER MODEL. Comment out a line to skip it.
 MODELS=(
-	"GROQ    openai/gpt-oss-120b"
-	# "GROQ    openai/gpt-oss-20b" # native tool calls: HTTP 400
-	"GROQ    qwen/qwen3.8-27b"
-	# "GROQ    allam-2-7b"
-	"GEMINI  gemini-3.5-flash"
-	"GEMINI  gemini-3.5-flash-lite"
-	# "GEMINI  gemini-3.8-flash"
-	# "GEMINI  gemini-3.7-flash"
-	# "GEMINI  gemini-3.6-flash"
-	# "GEMINI  gemini-3.1-flash-lite"
-	# "GEMINI  gemini-3.1-pro-preview"
-	# "GEMINI  gemini-3-flash-preview"
-	# "GEMINI  gemini-2.5-pro"
-	# "GEMINI  gemini-2.5-flash"
-	# "GEMINI  gemini-2.5-flash-lite"
+	"GROQ        openai/gpt-oss-120b"
+	"GROQ        qwen/qwen3.8-27b"
+	"GEMINI      gemini-3.5-flash"
+	"GEMINI      gemini-3.5-flash-lite"
+	"OPENROUTER  nvidia/nemotron-3-ultra-550b-a55b:free"
+	"OPENROUTER  google/gemma-4-31b-it:free"
 )
 
 # ------------------------------------------------------------------- HELP ----
@@ -53,7 +45,7 @@ list() {
 	echo
 	for entry in "${MODELS[@]}"; do
 		read -r provider model <<<"$entry"
-		printf "%-7s %s\n" "$provider" "$model"
+		printf "%-10s %s\n" "$provider" "$model"
 	done
 }
 
@@ -66,7 +58,7 @@ run_one() {
 	out_dir="bench/$RUN/${model//\//_}" # openai/gpt-oss → openai_gpt-oss
 	mkdir -p "$out_dir"
 
-	printf "%-7s %-24s %-28s " "$provider" "$model" "$name"
+	printf "%-10s %-40s %-28s " "$provider" "$model" "$name"
 	start=$SECONDS
 	uv run python -m "$AGENT" --task-file "$task" \
 		--output "$out_dir/$name.json" \
