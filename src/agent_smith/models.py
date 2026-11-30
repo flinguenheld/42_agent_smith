@@ -29,6 +29,33 @@ class MBPPTaskInput(BaseModel):
     test_list: list[str] = Field(default_factory=list)
 
 
+# --------------------------------------------------- SWE-BENCH TASK INPUT ----
+class SWEBenchTaskInput(BaseModel):
+    """Input for a SWE-bench task, provided by the moulinette.
+
+    The agent must produce a git patch that fixes the issue.
+    """
+
+    instance_id: str = Field(
+        ..., description="SWE-bench instance id, e.g. 'sympy__sympy-23534'"
+    )
+    problem_statement: str = Field(
+        ..., description="The GitHub issue: what needs to be fixed"
+    )
+    docker_image: str = Field(
+        ..., description="Full Docker image name to pull"
+    )
+    eval_script: str = Field(
+        ..., description="Bash script run in the container to evaluate"
+    )
+    hints_text: str = Field(
+        default="", description="Optional hints about the issue"
+    )
+    repo: str = Field(
+        default="", description="Repository name, e.g. 'sympy/sympy'"
+    )
+
+
 # ----------------------------------------------------------- STEP METRICS ----
 class StepMetrics(BaseModel):
     """Metrics for one step: one LLM call, then one sandbox run."""
