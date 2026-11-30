@@ -9,6 +9,7 @@ from agent_smith.llm.client import LLMClient
 from agent_smith.llm.config import Config, ConfigError
 from agent_smith.models import MBPPTaskInput, SolutionOutput
 from agent_smith.sandbox import Sandbox
+from agent_smith.sandbox.mcp_client import MCPConnection
 
 
 def solve(args: CliArgs) -> SolutionOutput:
@@ -17,11 +18,12 @@ def solve(args: CliArgs) -> SolutionOutput:
     task = MBPPTaskInput.model_validate_json(args.task_file.read_text())
     config = Config(args.provider_url, args.model_name)
 
-    with Sandbox() as sandbox:
-        agent = Agent(LLMClient(config), sandbox, task)
+    with MCPConnection.stdio("python mcp_tools_mbpp.py") as mcp:
+        with Sandbox(None, mcp.handlers()) as sandbox:
+            agent = Agent(LLMClient(config), sandbox, task)
 
-        with progress_bars(agent):
-            return agent.solve()
+            with progress_bars(agent):
+                return agent.solve()
 
 
 def main() -> int:

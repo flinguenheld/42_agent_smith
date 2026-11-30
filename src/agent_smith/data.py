@@ -61,56 +61,50 @@ TIMEOUT_SECONDS = 120.0  # wall-clock, the whole task
 
 # ----------------------------------------------------------------- SANDBOX ---
 # Builtins replaced by a stub that raises ForbiddenOperation
-BLOCKED_BUILTINS = frozenset(
-    {
-        "eval",
-        "exec",
-        "compile",  # run code the policy never checked
-        "globals",
-        "locals",
-        "vars",  # reach namespaces and __builtins__
-        "input",
-        "breakpoint",
-        "help",  # read stdin, start a debugger
-        "exit",
-        "quit",  # would stop the agent loop (SystemExit)
-    }
-)
+BLOCKED_BUILTINS = frozenset({
+    "eval",
+    "exec",
+    "compile",  # run code the policy never checked
+    "globals",
+    "locals",
+    "vars",  # reach namespaces and __builtins__
+    "input",
+    "breakpoint",
+    "help",  # read stdin, start a debugger
+    "exit",
+    "quit",  # would stop the agent loop (SystemExit)
+})
 # Builtins removed without a stub: not callable, or dangerous to name
-HIDDEN_BUILTINS = frozenset(
-    {
-        "__loader__",
-        "__spec__",  # BuiltinImporter: loads posix, sys...
-        "copyright",
-        "credits",
-        "license",  # interactive-shell helpers
-    }
-)
+HIDDEN_BUILTINS = frozenset({
+    "__loader__",
+    "__spec__",  # BuiltinImporter: loads posix, sys...
+    "copyright",
+    "credits",
+    "license",  # interactive-shell helpers
+})
 # Dunder attributes user code may still use
 SAFE_DUNDERS = frozenset({"__init__", "__name__", "__doc__"})
 # Not dunders, but they lead to frames, code objects or globals
-FORBIDDEN_ATTRS = frozenset(
-    {
-        "gi_frame",
-        "gi_code",
-        "gi_yieldfrom",  # generators
-        "cr_frame",
-        "cr_code",
-        "cr_await",
-        "cr_origin",  # coroutines
-        "ag_frame",
-        "ag_code",
-        "ag_await",  # async generators
-        "f_back",
-        "f_builtins",
-        "f_code",
-        "f_globals",
-        "f_locals",  # frames
-        "f_trace",
-        "tb_frame",
-        "tb_next",  # frames, tracebacks
-    }
-)
+FORBIDDEN_ATTRS = frozenset({
+    "gi_frame",
+    "gi_code",
+    "gi_yieldfrom",  # generators
+    "cr_frame",
+    "cr_code",
+    "cr_await",
+    "cr_origin",  # coroutines
+    "ag_frame",
+    "ag_code",
+    "ag_await",  # async generators
+    "f_back",
+    "f_builtins",
+    "f_code",
+    "f_globals",
+    "f_locals",  # frames
+    "f_trace",
+    "tb_frame",
+    "tb_next",  # frames, tracebacks
+})
 
 DENIED_MODULE_ATTRS: dict[str, frozenset[str]] = {
     "operator": frozenset({"attrgetter", "methodcaller"}),
@@ -143,20 +137,18 @@ AUDIT_DENIED_EVENTS = (  # prefixes: "os.exec" covers os.execv, os.execve...
     "gc.get_",  # gc.get_objects(): every object in the process
 )
 AUDIT_READ_EVENTS = frozenset({"os.listdir", "os.scandir"})
-AUDIT_WRITE_EVENTS = frozenset(
-    {
-        "os.remove",
-        "os.rename",
-        "os.mkdir",
-        "os.rmdir",
-        "os.chmod",
-        "os.chown",
-        "os.link",
-        "os.symlink",
-        "os.utime",
-        "shutil.rmtree",
-    }
-)
+AUDIT_WRITE_EVENTS = frozenset({
+    "os.remove",
+    "os.rename",
+    "os.mkdir",
+    "os.rmdir",
+    "os.chmod",
+    "os.chown",
+    "os.link",
+    "os.symlink",
+    "os.utime",
+    "shutil.rmtree",
+})
 # Filenames the sandbox gives to the code it compiles: "<sandbox-3>" for the
 # 3rd run (in tracebacks), "<sandbox-policy>" for the hook's own parse
 SANDBOX_FILENAME_PREFIX = "<sandbox-"
@@ -166,3 +158,9 @@ SANDBOX_FILENAME_PREFIX = "<sandbox-"
 REPL_PROMPT = ">>> "
 REPL_CONTINUE = "... "
 REPL_EXIT = frozenset({"exit", "exit()"})
+
+# ------------------------------------------------------------ MCP CLIENT ----
+MCP_STARTUP_TIMEOUT = 20.0  # seconds: start the server + handshake + lists
+TOOL_TIMEOUT_SECONDS = 120.0  # seconds: one tool call, then MCPError
+TESTBED_PATH_ENV = "TESTBED_PATH"  # set by the moulinette (subject V.4)
+CONTAINER_ENV = "AGENT_SMITH_CONTAINER"  # set by our agent: work in Docker
