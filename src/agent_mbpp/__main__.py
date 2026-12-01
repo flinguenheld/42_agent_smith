@@ -10,7 +10,10 @@ from agent_smith.llm.config import Config, ConfigError
 from agent_smith.models import MBPPTaskInput, SolutionOutput
 from agent_smith.sandbox import Sandbox
 from agent_smith.sandbox.mcp_client import MCPConnection
-from agent_smith.agent.prompt import build_system_prompt
+from agent_smith.agent.prompt import (
+    build_system_prompt,
+    build_task_message,
+)
 from agent_smith.sandbox import SandboxConfig
 from agent_smith.sandbox.manual import build_manual
 
@@ -25,7 +28,13 @@ def solve(args: CliArgs) -> SolutionOutput:
     with MCPConnection.stdio("python mcp_tools_mbpp.py") as mcp:
         system_prompt = build_system_prompt(build_manual(sandbox_config, mcp))
         with Sandbox(sandbox_config, mcp.handlers()) as sandbox:
-            agent = Agent(LLMClient(config), sandbox, task, system_prompt)
+            agent = Agent(
+                LLMClient(config),
+                sandbox,
+                str(task.task_id),
+                build_task_message(task),
+                system_prompt,
+            )
 
             with progress_bars(agent):
                 return agent.solve()

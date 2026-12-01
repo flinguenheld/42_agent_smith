@@ -1,4 +1,4 @@
-from agent_smith.data import BENCHMARK
+from agent_smith.data import MBPP_LIMITS
 from agent_smith.llm.client import LLMResponse
 from agent_smith.models import SolutionOutput, StepMetrics
 
@@ -11,7 +11,7 @@ class Report:
         api_url: str,
         model_name: str,
         system_prompt: str,
-        benchmark: str = BENCHMARK,
+        benchmark: str = MBPP_LIMITS.benchmark,
     ) -> None:
         self.api_url = api_url
         self.model_name = model_name
@@ -43,7 +43,7 @@ class Report:
     # -------------------------------------------------------------- BUILD ----
     def build(
         self,
-        task_id: int,
+        task_id: str,
         answer: str | None,
         error: str | None,
         seconds: float,
@@ -51,7 +51,7 @@ class Report:
         """Gather the steps and their totals into the subject's model."""
 
         return SolutionOutput(
-            task_id=str(task_id),
+            task_id=task_id,
             benchmark=self.benchmark,
             success=answer is not None,
             solution=answer or "",

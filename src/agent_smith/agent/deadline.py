@@ -1,12 +1,12 @@
 import time
 
-from agent_smith.data import TIMEOUT_SECONDS
+from agent_smith.data import MBPP_LIMITS
 
 
 class Deadline:
     """Wall-clock time limit of one task; the clock starts at creation."""
 
-    def __init__(self, seconds: float = TIMEOUT_SECONDS) -> None:
+    def __init__(self, seconds: float = MBPP_LIMITS.timeout_seconds) -> None:
         self.seconds = seconds
         self.start = time.perf_counter()
 

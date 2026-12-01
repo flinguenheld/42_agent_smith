@@ -1,8 +1,4 @@
-from agent_smith.data import (
-    MAX_INPUT_TOKENS,
-    MAX_OUTPUT_TOKENS,
-    MAX_TOKENS_PER_CALL,
-)
+from agent_smith.data import MBPP_LIMITS
 
 
 class TokenBudget:
@@ -10,11 +6,13 @@ class TokenBudget:
 
     def __init__(
         self,
-        max_input: int = MAX_INPUT_TOKENS,
-        max_output: int = MAX_OUTPUT_TOKENS,
+        max_input: int = MBPP_LIMITS.max_input_tokens,
+        max_output: int = MBPP_LIMITS.max_output_tokens,
+        max_per_call: int = MBPP_LIMITS.max_tokens_per_call,
     ) -> None:
         self.max_input = max_input
         self.max_output = max_output
+        self.max_per_call = max_per_call
         self.input_used = 0
         self.output_used = 0
         self.last_call_input = 0
@@ -46,4 +44,4 @@ class TokenBudget:
     def max_tokens_for_next_call(self) -> int:
         """Return the max_tokens to send: the output left, capped."""
 
-        return min(MAX_TOKENS_PER_CALL, self.max_output - self.output_used)
+        return min(self.max_per_call, self.max_output - self.output_used)

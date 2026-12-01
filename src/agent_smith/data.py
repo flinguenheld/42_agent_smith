@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from enum import Enum, IntEnum
 
 
@@ -57,13 +58,22 @@ DEFAULT_PROVIDER_URL = (
     "https://generativelanguage.googleapis.com/v1beta/openai"
 )
 
-# ------------------------------------------------------------------- MBPP ----
-BENCHMARK = "mbpp"
-MAX_ITERATIONS = 10
-MAX_INPUT_TOKENS = 6_000  # cumulative over the whole task
-MAX_OUTPUT_TOKENS = 1_500  # cumulative over the whole task
-MAX_TOKENS_PER_CALL = 500  # so one reply can't use the whole budget
-TIMEOUT_SECONDS = 120.0  # wall-clock, the whole task
+
+# ----------------------------------------------------------------- LIMITS ----
+@dataclass(frozen=True)
+class Limits:
+    """One benchmark's name and limits (subject VI.1)."""
+
+    benchmark: str
+    max_iterations: int
+    max_input_tokens: int  # cumulative over the whole task
+    max_output_tokens: int  # cumulative over the whole task
+    max_tokens_per_call: int  # so one reply can't use the whole budget
+    timeout_seconds: float  # wall-clock, the whole task
+
+
+MBPP_LIMITS = Limits("mbpp", 10, 6_000, 1_500, 500, 120.0)
+SWEBENCH_LIMITS = Limits("swebench", 30, 300_000, 10_000, 1_000, 900.0)
 
 # -------------------------------------------------------------- SWE-BENCH ----
 TESTBED = "/testbed"  # the repo's path inside SWE-bench images

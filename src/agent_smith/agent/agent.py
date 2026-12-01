@@ -3,15 +3,12 @@ from enum import Enum
 from agent_smith.agent.budget import TokenBudget
 from agent_smith.agent.deadline import Deadline
 from agent_smith.agent.extract import extract_code
-from agent_smith.agent.prompt import (
-    NO_CODE_MESSAGE,
-    build_task_message,
-)
+from agent_smith.agent.prompt import NO_CODE_MESSAGE
 from agent_smith.agent.report import Report
-from agent_smith.data import MAX_ITERATIONS
+from agent_smith.data import MBPP_LIMITS, Limits
 from agent_smith.display import Display
 from agent_smith.llm.client import LLMClient, LLMClientError, LLMResponse
-from agent_smith.models import MBPPTaskInput, SolutionOutput
+from agent_smith.models import SolutionOutput
 from agent_smith.sandbox import Sandbox
 
 
@@ -25,9 +22,11 @@ class StopReason(str, Enum):
 
 
 class Agent:
-    """Solve one MBPP task: ask the LLM, run its code, show the result.
+    """Solve one task: ask the LLM, run its code, show the result.
 
-    The caller creates (and closes) the client and the sandbox.
+    The caller creates (and closes) the client and the sandbox, and turns
+    its task (MBPP, SWE-bench) into task_message: the agent only needs
+    that text, the task id and the benchmark's limits.
 
     solve()
      └─ _loop()   until: final answer, max iterations,
@@ -43,37 +42,49 @@ class Agent:
         self,
         client: LLMClient,
         sandbox: Sandbox,
-        task: MBPPTaskInput,
+        task_id: str,
+        task_message: str,
         system_prompt: str,
-        max_iterations: int = MAX_ITERATIONS,
+        limits: Limits = MBPP_LIMITS,
     ) -> None:
         self.client = client
         self.sandbox = sandbox
-        self.task = task
+        self.task_id = task_id
+        self.task_message = task_message
         self.system_prompt = system_prompt
-        self.max_iterations = max_iterations
+        self.limits = limits
+        self.max_iterations = limits.max_iterations
         self.iteration = 0
         self.messages: list[dict[str, str]] = []
-        self.budget = TokenBudget()
-        self.deadline = Deadline()
+        self.budget = self._new_budget()
+        self.deadline = Deadline(limits.timeout_seconds)
         self.report = self._new_report()
 
     # -------------------------------------------------------------- SOLVE ----
     def solve(self) -> SolutionOutput:
         """Run the task and return its SolutionOutput."""
 
-        self.deadline = Deadline()
+        self.deadline = Deadline(self.limits.timeout_seconds)
         self.messages = [
             {"role": "system", "content": self.system_prompt},
-            {"role": "user", "content": build_task_message(self.task)},
+            {"role": "user", "content": self.task_message},
         ]
-        self.budget = TokenBudget()
+        self.budget = self._new_budget()
         self.iteration = 0
         self.report = self._new_report()
 
         answer, error = self._loop()
         return self.report.build(
-            self.task.task_id, answer, error, self.deadline.elapsed
+            self.task_id, answer, error, self.deadline.elapsed
+        )
+
+    def _new_budget(self) -> TokenBudget:
+        """Return an empty TokenBudget with the benchmark's limits."""
+
+        return TokenBudget(
+            self.limits.max_input_tokens,
+            self.limits.max_output_tokens,
+            self.limits.max_tokens_per_call,
         )
 
     def _new_report(self) -> Report:
@@ -83,6 +94,7 @@ class Agent:
             self.client.config.url,
             self.client.config.model_name,
             self.system_prompt,
+            self.limits.benchmark,
         )
 
     # --------------------------------------------------------------- LOOP ----

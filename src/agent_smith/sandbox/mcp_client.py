@@ -69,6 +69,7 @@ from pydantic import AnyUrl, ValidationError
 
 from agent_smith.data import (
     CONTAINER_ENV,
+    EVAL_SCRIPT_ENV,
     MCP_STARTUP_TIMEOUT,
     TESTBED_PATH_ENV,
     TOOL_TIMEOUT_SECONDS,
@@ -116,7 +117,7 @@ def server_env(extra: dict[str, str] | None = None) -> dict[str, str]:
     the variables our tools need, plus `extra`.
     """
     env = get_default_environment()
-    for name in (TESTBED_PATH_ENV, CONTAINER_ENV):
+    for name in (TESTBED_PATH_ENV, CONTAINER_ENV, EVAL_SCRIPT_ENV):
         if name in os.environ:
             env[name] = os.environ[name]
     env.update(extra or {})
