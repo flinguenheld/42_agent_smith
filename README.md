@@ -128,4 +128,9 @@ model, like on evaluation day.
 #### Documentation
 
 [subject](./docs/subject.md)
+[how a run works (MBPP)](./docs/how_a_run_works.md)
+[how the SWE-bench agent works](./docs/how_swebench_works.md)
+[benchmarks](./docs/benchmarks.md)
+[benchmark report](./BENCHMARK_REPORT.md)
+[glossary](./docs/glossary.md)
 [gitbook Théaud Moga](https://tmoga.gitbook.io/doc-agent-smith)
