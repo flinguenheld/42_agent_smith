@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import NoReturn
 
-from agent_smith.data import DebugLevel
+from agent_smith.data import DEFAULT_MODEL, DEFAULT_PROVIDER_URL, DebugLevel
 from agent_smith.display import Display
 
 
@@ -71,14 +71,14 @@ class CliArgs:
         parser.add_argument(
             "--model-name",
             metavar="NAME",
-            required=True,
-            help='e.g. "llama-3.3-70b"',
+            default=DEFAULT_MODEL,
+            help=f"default: {DEFAULT_MODEL}",
         )
         parser.add_argument(
             "--provider-url",
             metavar="URL",
-            required=True,
-            help='base URL, e.g. "https://api.groq.com/openai/v1"',
+            default=DEFAULT_PROVIDER_URL,
+            help=f"base URL, default: {DEFAULT_PROVIDER_URL}",
         )
         parser.add_argument(
             "--debug",

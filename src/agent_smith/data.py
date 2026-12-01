@@ -50,6 +50,12 @@ API_RETRY_DELAY = 1.0  # seconds, multiplied by the retry number
 API_RETRY_STATUS = {429, 500, 502, 503, 504}
 API_RATE_LIMIT_STATUS = 429  # this key is at its limit: try the next one
 STOP_SEQUENCES = ["<end_code>", "Observation:"]
+# Used when --model-name / --provider-url are missing: the exam scripts
+# only forward them if the evaluator passes them (optional there)
+DEFAULT_MODEL = "gemini-3.5-flash"
+DEFAULT_PROVIDER_URL = (
+    "https://generativelanguage.googleapis.com/v1beta/openai"
+)
 
 # ------------------------------------------------------------------- MBPP ----
 BENCHMARK = "mbpp"
