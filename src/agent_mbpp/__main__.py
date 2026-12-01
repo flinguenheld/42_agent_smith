@@ -10,6 +10,9 @@ from agent_smith.llm.config import Config, ConfigError
 from agent_smith.models import MBPPTaskInput, SolutionOutput
 from agent_smith.sandbox import Sandbox
 from agent_smith.sandbox.mcp_client import MCPConnection
+from agent_smith.agent.prompt import build_system_prompt
+from agent_smith.sandbox import SandboxConfig
+from agent_smith.sandbox.manual import build_manual
 
 
 def solve(args: CliArgs) -> SolutionOutput:
@@ -17,10 +20,12 @@ def solve(args: CliArgs) -> SolutionOutput:
 
     task = MBPPTaskInput.model_validate_json(args.task_file.read_text())
     config = Config(args.provider_url, args.model_name)
+    sandbox_config = SandboxConfig()
 
     with MCPConnection.stdio("python mcp_tools_mbpp.py") as mcp:
-        with Sandbox(None, mcp.handlers()) as sandbox:
-            agent = Agent(LLMClient(config), sandbox, task)
+        system_prompt = build_system_prompt(build_manual(sandbox_config, mcp))
+        with Sandbox(sandbox_config, mcp.handlers()) as sandbox:
+            agent = Agent(LLMClient(config), sandbox, task, system_prompt)
 
             with progress_bars(agent):
                 return agent.solve()

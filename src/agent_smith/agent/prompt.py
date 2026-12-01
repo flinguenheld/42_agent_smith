@@ -22,12 +22,7 @@ Rules:
   "Observation:". Never write an Observation yourself.
 - Test your solution before you submit it.
 
-Functions you can call in your code:
-- run_tests(code=..., test_list=[...]) -> str
-  Runs the tests against your code and returns the results.
-  Named arguments only.
-- final_answer(answer)
-  Submits your final function code and ends the task.
+{manual}
 
 Example:
 Thought: I'll write the function, then test it.
@@ -36,7 +31,7 @@ code = """
 def add(a, b):
     return a + b
 """
-print(run_tests(code=code, test_list=["assert add(1, 2) == 3"]))
+print(run_tests(code, ["assert add(1, 2) == 3"]))
 ```<end_code>'''
 
 NO_CODE_MESSAGE = (
@@ -54,3 +49,8 @@ def build_task_message(task: MBPPTaskInput) -> str:
         f"Signature: {task.function_definition}\n"
         f"Tests:\n{tests}"
     )
+
+
+def build_system_prompt(manual: str) -> str:
+    """Returns the system prompt with the generated sandbox manual."""
+    return SYSTEM_PROMPT.format(manual=manual)

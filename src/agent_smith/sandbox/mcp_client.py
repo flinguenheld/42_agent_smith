@@ -91,6 +91,8 @@ HELPER_NAMES = (
     "get_prompt",
 )
 _RESERVED_NAMES = frozenset(dir(builtins)) | {"final_answer", *HELPER_NAMES}
+NO_RESOURCES = "(no resources)"
+NO_PROMPTS = "(no prompts)"
 
 
 class MCPError(Exception):
@@ -168,7 +170,7 @@ def resources_text(result: ListResourcesResult) -> str:
         f"{res.uri}  {res.name}: {res.description or ''}".rstrip(": ")
         for res in result.resources
     ]
-    return "\n".join(lines) or "(no resources)"
+    return "\n".join(lines) or NO_RESOURCES
 
 
 def contents_text(result: ReadResourceResult) -> str:
@@ -193,7 +195,7 @@ def prompts_text(result: ListPromptsResult) -> str:
         )
         line = f"{prompt.name}({args})  {prompt.description or ''}"
         lines.append(line.rstrip())
-    return "\n".join(lines) or "(no prompts)"
+    return "\n".join(lines) or NO_PROMPTS
 
 
 def messages_text(result: GetPromptResult) -> str:
@@ -400,6 +402,14 @@ class MCPConnection:
         self.open()
 
     # ------------------------------------------------------------------ calls
+    def has_resources(self) -> bool:
+        """True if the server said it offers resources."""
+        return self._has_resources
+
+    def has_prompts(self) -> bool:
+        """True if the server said it offers prompts."""
+        return self._has_prompts
+
     def specs(self) -> list[ToolSpec]:
         """The usable tools the server offered at connection time."""
         return list(self._specs)
