@@ -74,15 +74,15 @@ Solve one MBPP task and write its `solution.json`:
 
 ```sh
 uv run python -m agent_mbpp --task-file FILE --output FILE \
-    --model-name NAME --provider-url URL [--debug LEVEL]
+    [--model-name NAME] [--provider-url URL] [--debug LEVEL]
 ```
 
 ```text
 -h, --help          show this help message and exit
 --task-file FILE    task JSON dumped by the moulinette
 --output FILE       where to write solution.json (the folder must exist)
---model-name NAME   model of the provider, e.g. "llama-3.3-70b"
---provider-url URL  base URL, e.g. "https://api.groq.com/openai/v1"
+--model-name NAME   default: gemini-3.5-flash
+--provider-url URL  base URL, default: https://generativelanguage.googleapis.com/v1beta/openai
 --debug LEVEL       off (default), on or full
 ```
 
@@ -93,6 +93,37 @@ make run_gemini TASK=mbpp_test/task_3_is_not_prime.json OUTPUT=mbpp_test/solutio
 ```
 
 Example tasks are in `mbpp_test/` (same format as the moulinette's dump).
+
+#### Test like the evaluation
+
+The evaluator runs the exam scripts on a folder with this layout.
+We copy it outside the repo, so the moulinette is never in our code:
+
+```text
+agent_smith_eval/
+├─ exams/        exams.zip (exam scripts, from the intra)
+├─ moulinette/   moulinette.zip (the grader, from the intra)
+├─ student ──►   link to this repo
+└─ .env    ──►   link to this repo's .env
+```
+
+Setup (once):
+
+```sh
+mkdir ~/goinfre/agent_smith_eval && cd ~/goinfre/agent_smith_eval
+unzip PATH/exams.zip && unzip PATH/moulinette.zip
+ln -s PATH/42_agent_smith student && ln -s PATH/42_agent_smith/.env .env
+chmod +x exams/*.sh && (cd moulinette && uv sync)
+```
+
+Run an exam (MBPP: 5 random tasks, pass at 4/5):
+
+```sh
+./exams/exam_mbpp.sh --student-path ./student --moulinette-path ./moulinette --env-file .env
+```
+
+Without `--model-name` / `--provider-url`, the agent uses its default
+model, like on evaluation day.
 
 #### Documentation
 
