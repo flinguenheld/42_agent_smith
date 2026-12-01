@@ -24,6 +24,11 @@ def run_command(command: str, workdir: str = ".") -> str:
     relative = resolve(workdir).relative_to(repo_root())
     container = os.environ.get(CONTAINER_ENV)
     if container:  # our agent: the repo's Python lives in the container
+        # bash reads stdin, so it skips ~/.bashrc, where the SWE-bench
+        # image activates its conda env (testbed): load it ourselves
+        # NOTE (D1, first SWE-bench run): without it, python was the base
+        # conda one (3.11, no sympy) instead of the repo's (3.9)
+        command = f"source ~/.bashrc\n{command}"
         cwd = None
         args = [
             "docker", "exec", "-i",
@@ -54,6 +59,11 @@ def run_tests() -> str:
     script = os.environ.get(EVAL_SCRIPT_ENV)
     if not script:
         raise RuntimeError(f"{EVAL_SCRIPT_ENV} is not set")
+    # NOTE (D1, first SWE-bench run): the test result gets lost. The
+    # output is ~15 KB: stdout (the result) then stderr (set -x trace,
+    # DeprecationWarnings), and cap_chars keeps only the end (stderr).
+    # Idea: run the script with 2>&1 (one stream, real order), then keep
+    # what follows ">>>>> Start Test Output" (setup noise before it).
     return run_command(script)
 
 

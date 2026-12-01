@@ -221,6 +221,7 @@ __marimo__/
 
 # -
 mbpp_test/solution.json
+swebench_test/solution.json
 help.*
 exams.zip
 moulinette.zip

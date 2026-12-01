@@ -35,7 +35,7 @@ class Container:
         self._docker("rm", copy)
         self._docker(
             "run", "-d", "--name", self.name,
-            "-v", f"{self.testbed}:{TESTBED}",
+            "-v", f"{self.testbed}:{TESTBED}:z",  # z: SELinux relabel
             self.image, "sleep", "infinity",  # keeps it alive for exec
         )
         return self

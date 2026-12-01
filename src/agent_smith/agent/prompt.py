@@ -49,6 +49,9 @@ Rules:
 - Use print() to see tool results. The output is sent back to you as
   "Observation:". Never write an Observation yourself.
 - Find the bug, fix it with edit_file, then check with run_tests().
+- Run the tests only with run_tests(): it knows the right command.
+  Never guess one (pytest may not be installed).
+- Use run_command() only for small checks, e.g. "python -c '...'".
 - When the tests pass, call final_answer(get_patch()).
 
 {manual}

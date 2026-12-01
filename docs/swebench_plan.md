@@ -111,8 +111,8 @@ Output formats:
 - [x] 3. The 9 tools, one by one, in `tools/swebench/`
 - [x] 4. `mcp_tools_swebench.py` at the repo root
 - [x] 5. Make `Agent` task-agnostic (task message, benchmark name, limits)
-- [ ] 6. `agent_swebench/__main__.py` and the SWE-bench prompt
-- [ ] 7. First real run on `sympy__sympy-14711` (the simplest task)
+- [x] 6. `agent_swebench/__main__.py` and the SWE-bench prompt
+- [x] 7. First real run on `sympy__sympy-14711` (the simplest task)
 - [ ] 8. `make bench` with `AGENT=agent_swebench`, then `BENCHMARK_REPORT.md`
 
 ---
