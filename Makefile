@@ -25,6 +25,10 @@ run_gemini:
 bench: # settings at the top of scripts/bench.sh
 	./scripts/bench.sh
 
+bench_swebench: # 3 SWE-bench tasks; swebench_* runs are kept in git
+	AGENT=agent_swebench TASKS=swebench_test \
+		RUN=swebench_$$(date +%Y-%m-%d_%H-%M) ./scripts/bench.sh
+
 nvim:
 	uv run nvim .
 
@@ -42,4 +46,4 @@ lint:
 test:
 	uv run pytest -v
 
-.PHONY: install install_goinfre run_gemini bench nvim clean fclean lint test
+.PHONY: install install_goinfre run_gemini bench bench_swebench nvim clean fclean lint test

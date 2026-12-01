@@ -4,6 +4,19 @@ Short definitions of the terms used in the project, in alphabetical order.
 
 ---
 
+### Ablation
+
+Comparing the agent **before and after one change** (prompt, tool, parameter), with
+the same model on the same tasks. Only one thing changes, so the difference in the
+results comes from it. The subject requires one in `BENCHMARK_REPORT.md` (V.7).
+
+```text
+same model, same tasks ──► version A (without the change) ──► results A
+                       └─► version B (with the change)    ──► results B
+```
+
+---
+
 ### Agent
 
 The program we write around an [LLM](#llm). It sends the task to the LLM, runs the code
@@ -50,6 +63,22 @@ os.system("ls") ──► hook("os.system", (b"ls",)) ── raises ──► co
 A hook can't be removed. The worker installs one in `lock_down()`
 (`sandbox/audit.py`): no network, no processes, files only in the allowed
 directories, and code compiled from a string must pass the [AST](#ast) check.
+
+---
+
+### Bind mount
+
+A host folder shown inside a Docker container (`docker run -v host_dir:/testbed`). It
+is not a copy: both sides see the **same files**, so an edit on one side is seen at
+once on the other.
+
+```text
+host: /tmp/agent_smith_*/testbed ◄── same files ──► container: /testbed
+```
+
+Our file tools edit the repo on the host, and `run_tests` sees the edits in the
+container (`docker/container.py`). On Fedora, SELinux blocks the mount unless we add
+`:z`. See [how_swebench_works.md](how_swebench_works.md).
 
 ---
 

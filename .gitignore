@@ -228,4 +228,6 @@ moulinette.zip
 exams/
 evaluations/
 moulinette/
-bench/
+bench/*
+# SWE-bench runs: the subject wants the solution.json in the repo
+!bench/swebench_*/

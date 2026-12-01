@@ -113,7 +113,13 @@ Output formats:
 - [x] 5. Make `Agent` task-agnostic (task message, benchmark name, limits)
 - [x] 6. `agent_swebench/__main__.py` and the SWE-bench prompt
 - [x] 7. First real run on `sympy__sympy-14711` (the simplest task)
-- [ ] 8. `make bench` with `AGENT=agent_swebench`, then `BENCHMARK_REPORT.md`
+- [x] 8. `make bench` with `AGENT=agent_swebench`, then `BENCHMARK_REPORT.md`
+  - [x] 8a. 3 tasks in `swebench_test/` (exam pool, simplest, 2 repos),
+    images pulled
+  - [x] 8b. `bench.sh` works with `agent_swebench` (tested)
+  - [x] 8c. `make bench_swebench`
+  - [x] 8d. `BENCHMARK_REPORT.md` skeleton (subject V.7)
+  - Running the bench and filling the report: later
 
 ---
 
