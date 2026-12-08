@@ -36,12 +36,13 @@ def banner(config: SandboxConfig, tool_names: list[str]) -> str:
     }
     lines = [f"Agent Smith sandbox, Python {version}, restricted."]
     for name, value in rows.items():
+        label = f"  {name:<12}"
         lines.append(
             textwrap.fill(
                 value,
                 width=79,
-                initial_indent=f"   {name:<12} ",
-                subsequent_indent=" " * 15,
+                initial_indent=label,
+                subsequent_indent=" " * len(label),
                 break_long_words=False,
                 break_on_hyphens=False,
             )

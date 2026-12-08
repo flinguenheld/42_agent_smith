@@ -171,11 +171,13 @@ AUDIT_WRITE_EVENTS = frozenset({
     "os.link",
     "os.symlink",
     "os.utime",
+    "os.truncate",
     "shutil.rmtree",
 })
 # Filenames the sandbox gives to the code it compiles: "<sandbox-3>" for the
 # 3rd run (in tracebacks), "<sandbox-policy>" for the hook's own parse
 SANDBOX_FILENAME_PREFIX = "<sandbox-"
+OUTPUT_CHUNK_CHARS = 64 * 1024
 
 # -------------------------------------------------------------- SANDBOX REPL
 

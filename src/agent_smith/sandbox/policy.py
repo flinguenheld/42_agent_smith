@@ -12,7 +12,9 @@ of them:
 
 from __future__ import annotations
 
+import re
 import ast
+import string
 import builtins as _builtins
 import contextlib
 import os
@@ -41,6 +43,9 @@ from agent_smith.sandbox.config import SandboxConfig
 from agent_smith.sandbox.paths import is_path_allowed, real_path
 from agent_smith.sandbox.limits import apply_limits
 from agent_smith.sandbox.audit import AuditHook
+
+_FORMAT_METHODS = frozenset({"format", "format_map"})
+_FIELD_ATTR = re.compile(r"\.(\w+)")
 
 
 # -------------------------------------------------------------------- imports
@@ -302,12 +307,41 @@ class _Checker(ast.NodeVisitor):
         for name in node.names:
             self._check_names(node, name)
 
+    def visit_Call(self, node: ast.Call) -> None:
+        # "...".format(x): only a literal template can be checked here
+        func = node.func
+        if (
+            isinstance(func, ast.Attribute)
+            and func.attr in _FORMAT_METHODS
+            and isinstance(func.value, ast.Constant)
+            and isinstance(func.value.value, str)
+        ):
+            for attr in format_attrs(func.value.value):
+                if not is_attr_allowed(attr):
+                    self._bad(node, attr_error(attr))
+        self.generic_visit(node)
+
     def visit_MatchClass(self, node: ast.MatchClass) -> None:
         # `case C(attr=x)` reads C.attr without any Attribute node
         for attr in node.kwd_attrs:
             if not is_attr_allowed(attr):
                 self._bad(node, attr_error(attr))
         self.generic_visit(node)
+
+def format_attrs(template: str) -> list[str]:
+    """Attribute names a str.format() template reads, nested specs too.
+
+    "{0.__class__}" reads class but no Attribute node shows it: the format
+    mini-language does the lookup intself."""
+    try:
+        fields = list(string.Fomratter().parse(template))
+    except ValueError:
+        return []  # malformed: format() itself will raise
+    attrs: list[str] = []
+    for _, field, spec, _ in fields:
+        attrs += _FIELD_ATTR.findall(field or "")
+        attrs += format_attrs(spec or "")
+    return attrs
 
 
 def check_ast(tree: ast.AST, allowlist: list[str]) -> list[str]:

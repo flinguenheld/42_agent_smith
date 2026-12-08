@@ -26,12 +26,10 @@ from contextlib import redirect_stderr, redirect_stdout
 from typing import IO, Any, Literal, Protocol
 
 from agent_smith.sandbox import protocol as p
-from agent_smith.data import SANDBOX_FILENAME_PREFIX
+from agent_smith.data import SANDBOX_FILENAME_PREFIX, OUTPUT_CHUNK_CHARS
 from agent_smith.sandbox.config import SandboxConfig
 from agent_smith.sandbox.policy import SandboxPolicy
 from agent_smith.sandbox.result import Status
-
-_THIS_FILE = os.path.realpath(__file__)
 
 # ------------------------------------------------------------------ policy
 
@@ -102,8 +100,9 @@ class _StreamToParent(io.TextIOBase):
             raise TypeError(
                 f"write() argument must be str, not {type(s).__name__}"
             )
-        if s:
-            self._chan.send(p.Output(stream=self._name, data=s))
+        for start in range(0, len(s), OUTPUT_CHUNK_CHARS):
+            chunk = s[start:start + OUTPUT_CHUNK_CHARS]
+            self._chan.send(p.Output(stream=self._name, data=chunk))
         return len(s)
 
 
@@ -183,12 +182,14 @@ def _build_namespace(
 
 
 def _format_error(exc: BaseException, policy: Policy) -> str:
-    """Traceback without this file's frames (the LLM doesn't need them)."""
+    """Traceback with only the frames of the user's code ("<sandbox-N>"):
+    no worker, ast.py or stdlib frames, which show host paths for nothing.
+    """
     with policy.trusted():
         frames = [
             f
             for f in traceback.extract_tb(exc.__traceback__)
-            if os.path.realpath(f.filename) != _THIS_FILE
+            if f.filename.startswith(SANDBOX_FILENAME_PREFIX)
         ]
     text = "".join(traceback.format_exception_only(type(exc), exc))
     if not frames:
