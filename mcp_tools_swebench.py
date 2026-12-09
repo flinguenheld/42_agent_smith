@@ -13,6 +13,7 @@ from agent_smith.tools.swebench.search import (
     search_code,
     search_function_or_class_definition_in_code,
 )
+from agent_smith.tools.serve import serve
 
 TOOLS = [
     read_file, edit_file, list_files,
@@ -26,4 +27,4 @@ for tool in TOOLS:
     server.tool()(tool)  # name, docstring, type hints -> the tool schema
 
 if __name__ == "__main__":
-    server.run()
+    serve(server)

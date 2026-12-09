@@ -190,3 +190,7 @@ MCP_STARTUP_TIMEOUT = 20.0  # seconds: start the server + handshake + lists
 TOOL_TIMEOUT_SECONDS = 120.0  # seconds: one tool call, then MCPError
 TESTBED_PATH_ENV = "TESTBED_PATH"  # set by the moulinette (subject V.4)
 CONTAINER_ENV = "AGENT_SMITH_CONTAINER"  # set by our agent: work in Docker
+
+# ------------------------------------------------------------ MCP SERVER ----
+MCP_HTTP_HOST = "127.0.0.1"
+MCP_HTTP_PORT = 8000

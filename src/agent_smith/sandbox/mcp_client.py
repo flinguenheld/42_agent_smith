@@ -224,8 +224,9 @@ def result_text(result: CallToolResult) -> str:
 class MCPConnection:
     """A live session with one MCP server over stdio or streamable HTTP."""
 
-    def __init__(self, open_streams: StreamOpener) -> None:
+    def __init__(self, open_streams: StreamOpener, where: str) -> None:
         self._open_streams = open_streams  # the transport: see stdio(), http()
+        self._where = where
         self._new_state()
 
     def _new_state(self) -> None:
@@ -263,7 +264,7 @@ class MCPConnection:
         ) -> AbstractAsyncContextManager[Streams]:
             return stdio_client(params, errlog=errlog)
 
-        return cls(open_streams)
+        return cls(open_streams, f"Could not start the MCP server '{command}'")
 
     @classmethod
     def http(cls, url: str) -> MCPConnection:
@@ -278,7 +279,7 @@ class MCPConnection:
             async with streamable_http_client(url) as (read, write, _):
                 yield read, write
 
-        return cls(open_streams)
+        return cls(open_streams, f"Could not connect to the MCP server at {url}")
 
     # ------------------------------------------------------------ lifecycle
 
@@ -306,12 +307,12 @@ class MCPConnection:
             self._ready.result(timeout=MCP_STARTUP_TIMEOUT)
         except FutureTimeout:
             self.close()
-            raise MCPError("the MCP server did not answer in time") from None
+            raise MCPError(f"{self._where}: no answer after {MCP_STARTUP_TIMEOUT:.0f} s") from None
         except Exception as exc:
             log = self._log_tail()
             self.close()
             raise MCPError(
-                f"could not start the MCP server: {root_cause(exc)}"
+                f"{self._where}: {root_cause(exc)}"
                 + (f"\n{log}" if log else "")
             ) from exc
 

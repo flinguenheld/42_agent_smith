@@ -328,15 +328,16 @@ class _Checker(ast.NodeVisitor):
                 self._bad(node, attr_error(attr))
         self.generic_visit(node)
 
+
 def format_attrs(template: str) -> list[str]:
     """Attribute names a str.format() template reads, nested specs too.
 
     "{0.__class__}" reads class but no Attribute node shows it: the format
     mini-language does the lookup intself."""
     try:
-        fields = list(string.Fomratter().parse(template))
+        fields = list(string.Formatter().parse(template))
     except ValueError:
-        return []  # malformed: format() itself will raise
+        return []  # mealformed: format() itself will raise
     attrs: list[str] = []
     for _, field, spec, _ in fields:
         attrs += _FIELD_ATTR.findall(field or "")
